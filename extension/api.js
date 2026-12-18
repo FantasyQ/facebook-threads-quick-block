@@ -26,13 +26,13 @@
     if (viewer.ACCOUNT_ID && String(viewer.ACCOUNT_ID) !== actor) throw Error('請切換回個人帳號後再試。');
     return {actor, dtsg:dtsg.token, lsd:lsd?.token};
   }
-  function targetID(url, doc) {
+  function targetID(url, doc, {includeMetadata=true}={}) {
     const u = new URL(url);
     if (u.pathname === '/profile.php' && digits(u.searchParams.get('id'))) return u.searchParams.get('id');
     if (/^\/\d+\/?$/.test(u.pathname)) return u.pathname.replaceAll('/','');
     if (!doc) return null;
     const ids = new Set();
-    for (const meta of doc.querySelectorAll('meta[property="al:android:url"],meta[property="al:ios:url"]')) {
+    for (const meta of includeMetadata ? doc.querySelectorAll('meta[property="al:android:url"],meta[property="al:ios:url"]') : []) {
       const match = /^fb:\/\/profile\/(\d+)\/?$/.exec(meta.getAttribute('content') || '');
       if (match) ids.add(match[1]);
     }
@@ -42,6 +42,7 @@
       try {
         const value = new URL(raw);
         if (value.origin !== 'https://www.facebook.com') return null;
+        if(value.pathname==='/profile.php')return digits(value.searchParams.get('id'))?`/profile.php?id=${value.searchParams.get('id')}`:null;
         return value.pathname.replace(/\/$/, '').toLowerCase();
       } catch { return null; }
     };
@@ -59,10 +60,19 @@
   }
   function parseResponse(text) {
     const clean = text.replace(/^for\s*\(;;\);\s*/, '').trim();
-    let data;
-    try { data = JSON.parse(clean); } catch { throw Error('Facebook 回應格式已變更，無法確認封鎖結果；請先查看封鎖名單。'); }
-    if (data.errors?.length || data.error) throw Error('Facebook 拒絕此封鎖請求；請查看原生封鎖功能或稍後再試。');
-    if (!data.data?.user_block?.viewer || typeof data.data.user_block.viewer !== 'object') throw Error('未收到 Facebook 的封鎖成功回應；請先查看封鎖名單。');
+    let records;
+    try {
+      try {records=[JSON.parse(clean)];}
+      catch {records=clean.split(/\r?\n/).filter(line=>line.trim()).map(line=>JSON.parse(line));}
+      if(!records.length||records.some(value=>!value||typeof value!=='object'||Array.isArray(value)))throw Error();
+    } catch { throw Error('Facebook 回應格式已變更，無法確認封鎖結果；請先查看封鎖名單。'); }
+    // Check every streaming record: a later error must override earlier data.
+    for(const data of records)if(data.errors?.length||data.error) {
+      const codes=[data.error,...(Array.isArray(data.errors)?data.errors.map(error=>error?.code):[])].filter(code=>/^\d{1,12}$/.test(String(code)));
+      const detail=codes.length?`（代碼 ${[...new Set(codes)].join('、')}）`:'';
+      throw Error(`Facebook 拒絕此封鎖請求${detail}；可能是登入驗證、操作限制或內部 API 變更。請先查看原生封鎖功能。`);
+    }
+    if (!records.some(data=>data.data?.user_block?.viewer&&typeof data.data.user_block.viewer==='object'&&!Array.isArray(data.data.user_block.viewer))) throw Error('未收到 Facebook 的封鎖成功回應；請先查看封鎖名單。');
     return {ok:true};
   }
   function bodyFor(auth,id) {
@@ -80,10 +90,19 @@
       const url = canonical(raw);
       if (!url) throw Error('無法辨識目標帳號網址。');
       let id = targetID(url);
+      // Comment payloads often already contain the exact typed User record.
+      // Never use the current page's profile metadata for a different author.
+      if(!id)id=targetID(url,doc,{includeMetadata:false});
       if (!id) {
-        const response = await fetcher(url,{headers:{Accept:'text/html'},credentials:'same-origin',redirect:'error',signal:AbortSignal.timeout(15000)});
-        if (!response.ok) throw Error('無法讀取目標個人檔案。');
-        const html = await response.text();
+        let html;
+        try {
+          const response = await fetcher(url,{headers:{Accept:'text/html'},credentials:'same-origin',redirect:'error',signal:AbortSignal.timeout(15000)});
+          if (!response.ok) throw Error(`無法讀取目標個人檔案（HTTP ${response.status||'未知'}）。`);
+          html = await response.text();
+        } catch(error) {
+          if(error.name==='TimeoutError'||error.name==='AbortError'||error instanceof TypeError)throw Error('Facebook 個人檔案讀取失敗（逾時、重新導向或連線中斷）；尚未送出封鎖請求。');
+          throw error;
+        }
         const parsed = parseHTML(html);
         id = targetID(url,parsed);
         if (!id) throw Error('無法可靠取得此帳號的 ID，請使用 Facebook 原生封鎖功能。');
@@ -106,7 +125,7 @@
             method:'POST',credentials:'same-origin',redirect:'error',signal:AbortSignal.timeout(20000),
             headers:{'Content-Type':'application/x-www-form-urlencoded','X-FB-Friendly-Name':OPERATION},body:bodyFor(auth,id)
           });
-          if (!response.ok) throw Error('Facebook 未接受請求，請先確認封鎖名單後再試。');
+          if (!response.ok) throw Error(response.status===429?'Facebook 限制操作頻率（HTTP 429），請暫停並稍後查看封鎖名單。':`Facebook 未接受封鎖請求（HTTP ${response.status||'未知'}），請先確認封鎖名單後再試。`);
           const result = parseResponse(await response.text());
           completed.add(key); return result;
         } catch (error) {

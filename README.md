@@ -1,4 +1,4 @@
-# Facebook / Threads 快速封鎖 0.4.4（Chrome）
+# Facebook / Threads 快速封鎖 0.4.5（Chrome）
 
 在留言作者姓名旁點「封鎖此人」，加入佇列後依序向 Facebook 送出封鎖請求，不開新分頁、不操作個人檔案選單。這會真正封鎖帳號。
 
@@ -33,7 +33,7 @@
 - 按下後顯示「封鎖中…」；只有收到 Facebook 的 `data.user_block.viewer` 成功回應、且沒有 API 錯誤，才顯示「已封鎖」。
 - 同一分頁、相同帳號網址的留言同步更新。相同目標 ID 的同時請求會合併，成功後不會在該分頁再次送出。
 - 不自動重試。網路中斷或逾時可能代表伺服器已完成但回應未到，請先查看 Facebook 封鎖名單。
-- 數字 ID 直接使用；自訂網址會先背景讀取個人檔案，採用明確且一致的 profile metadata，或 JSON 中網址完全相符的 User 記錄 ID；不使用留言 ID、登入者 ID 或其他貼文作者的 ID。解析失敗即停止，不猜測 ID。
+- 數字 ID 直接使用；自訂網址先從目前文件尋找網址完全相符的 User 記錄，找不到時再背景讀取個人檔案，採用明確且一致的 profile metadata，或 JSON 中網址完全相符的 User 記錄 ID；不使用留言 ID、登入者 ID 或其他貼文作者的 ID。解析失敗即停止，不猜測 ID。
 - 支援繁體中文留言與「甲回覆乙的留言」格式；英文只有基本相容處理，尚未在真實英文介面驗證。
 - 匿名留言、特殊社團個人檔案網址、粉絲專頁身分或其他不支援情況會停止。
 
@@ -46,6 +46,9 @@ Facebook 內容腳本在 `https://www.facebook.com/*` 運作；Threads 使用獨
 可在目標個人檔案開啟擴充功能，按「檢查目前個人檔案（不封鎖）」進行只讀辨識檢查。
 
 ## 驗證範圍
+
+- 0.4.5：Threads 等待確認視窗標題及按鈕載入，連續操作時辨識不同節點的相同成功提示；選單沒有封鎖時顯示明確原因。Facebook 優先使用目前文件中精確配對的 User ID，支援多筆 JSON 回應，錯誤顯示階段、HTTP 狀態或數字錯誤碼，不顯示伺服器原始內容或驗證資料。仍不自動重試結果不明的請求。
+- 此次檢查確認 Threads 的部分貼文選單沒有封鎖項目，確認視窗則會先顯示空殼再載入內容。已用模擬測試覆蓋這些情況；尚未以本次修改對真實帳號送出封鎖，也尚未確認 Facebook 的固定內部 API 文件 ID 是否仍有效。
 
 - 0.4.2：修正「甲回覆乙的回覆」辨識；測試涵蓋第 1–8 層巢狀、動態展開、重複作者與內文提及排除。
 
@@ -68,6 +71,7 @@ Facebook 內容腳本在 `https://www.facebook.com/*` 運作；Threads 使用獨
 
 - `http://127.0.0.1:8765/tests/fixture.html`：模擬成功。
 - `http://127.0.0.1:8765/tests/fixture.html?scenario=error`：模擬伺服器拒絕。
+- `http://127.0.0.1:8765/tests/threads-fixture.html?scenario=delayed`：模擬 Threads 確認視窗延遲載入，以及連續兩次相同成功提示。
 
 測試頁使用虛構帳號與替代 fetch，不傳送 Facebook 請求。ZIP 僅包含擴充功能與說明。
 
@@ -77,14 +81,14 @@ Facebook 內容腳本在 `https://www.facebook.com/*` 運作；Threads 使用獨
 
 完整資料處理說明見 [隱私政策](PRIVACY.md)，亦可由擴充功能彈出視窗開啟離線政策頁。本專案採用 [MIT 授權](LICENSE)，著作權人為 FantasyQ。
 
-執行 `npm run package`（需要 Node.js、zip、unzip）會以固定白名單建立 `dist/facebook-threads-quick-block-0.4.4.zip` 及 SHA-256 校驗檔。ZIP 根目錄包含 manifest.json、執行所需檔案、隱私政策、MIT 授權及說明；不含 Git 歷史、測試、截圖或觀察筆記。打包同時從 PRIVACY.md 產生 extension/privacy.html；修改政策後請重新打包。
+執行 `npm run package`（需要 Node.js、zip、unzip）會以固定白名單建立 `dist/facebook-threads-quick-block-0.4.5.zip` 及 SHA-256 校驗檔。ZIP 根目錄包含 manifest.json、執行所需檔案、隱私政策、MIT 授權及說明；不含 Git 歷史、測試、截圖或觀察筆記。打包同時從 PRIVACY.md 產生 extension/privacy.html；修改政策後請重新打包。
 
-目前尚未上架 Chrome Web Store。此套件可供自行解壓安裝；商店送審前仍需圖示、商店素材、可公開存取的政策網址及資料使用揭露。打包不會上傳、推送或變更儲存庫公開狀態。
+[Chrome Web Store 安裝頁](https://chromewebstore.google.com/detail/cjjbobacehmaoflfllilepgjkkhmiifi)採不公開（Unlisted）發行，持有連結即可安裝。GitHub Release 與商店核准版本可能不同；商店更新必須經過 Google 審查。打包本身不會上傳、推送或變更儲存庫公開狀態。
 
 ## 自動發布
 
-推送 `v主版號.次版號.修訂號` 標籤（例如 `v0.4.4`）會啟動 GitHub Actions：檢查標籤與 manifest 版本一致 → 執行測試 → 打包並驗證校驗碼 → 上傳 ZIP 與 SHA-256 檔 → 公開 Release。一般推送 main 不會發布。
+推送 `v主版號.次版號.修訂號` 標籤（例如 `v0.4.5`）會啟動 GitHub Actions：檢查標籤與 manifest 版本一致 → 執行測試 → 打包並驗證校驗碼 → 上傳 ZIP 與 SHA-256 檔 → 公開 Release。一般推送 main 不會發布。
 
-發布前更新 `extension/manifest.json` 的版本及 README，執行測試與打包，提交後為該提交建立版本標籤，再一起推送 main 與標籤。對話中可直接要求「發布 v0.4.4」，一次授權 push 與 Release；無須分開要求。
+發布前更新 `extension/manifest.json` 的版本及 README，執行測試與打包，提交後為該提交建立版本標籤，再一起推送 main 與標籤。對話中可直接要求「發布 v0.4.5」，一次授權 push 與 Release；無須分開要求。
 
 工作流程使用 GitHub 內建 Token，不需要另設個人 Token。測試或打包失敗時不發布；附件上傳失敗時保留草稿，可在 Actions 重新執行。已公開的同名 Release 不會被覆蓋。工作流程依據 [GitHub 標籤事件](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)與 [GitHub CLI Release](https://cli.github.com/manual/gh_release_create)建立。

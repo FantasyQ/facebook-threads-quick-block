@@ -81,3 +81,28 @@ test('revalidate login after profile lookup before sending any mutation',async()
   else {await assert.rejects(a.block('https://www.facebook.com/alice'),/登入|個人帳號/);assert.equal(posts,0,change);}
  }
 });
+
+test('streamed GraphQL records accept explicit success but reject errors anywhere or malformed tails',()=>{
+ const ok=JSON.stringify(success);
+ assert.deepEqual(A.parseResponse(`for (;;);\n${ok}\n{"extensions":{"is_final":true}}\n`),{ok:true});
+ assert.deepEqual(A.parseResponse(JSON.stringify(success,null,2)),{ok:true});
+ for(const raw of [`${ok}\n{"errors":[{"code":1675004,"message":"PRIVATE"}]}`,`{"error":1357004}\n${ok}`,`${ok}\n<html>`, 'null','[]',''])assert.throws(()=>A.parseResponse(raw));
+ assert.throws(()=>A.parseResponse('{"errors":[{"code":1675004,"message":"PRIVATE"}]}'),error=>error.message.includes('1675004')&&!error.message.includes('PRIVATE'));
+});
+test('current comment data resolves exact authors without a profile fetch or unrelated metadata',async()=>{
+ const current=profileDoc([{__typename:'User',id:'456',url:'https://www.facebook.com/alice'}],['999']);
+ const methods=[];
+ const a=A.createClient({doc:current,canonical:C.profileURL,parseHTML:()=>{throw Error('not needed');},fetcher:async()=>{throw Error('not needed');}});
+ assert.equal(await a.resolve('https://www.facebook.com/alice'),'456');
+ const b=A.createClient({doc:profileDoc([],['999']),canonical:C.profileURL,parseHTML:()=>profileDoc([],[]),fetcher:async(_,opts)=>{methods.push(opts.method||'GET');return {ok:true,text:async()=>''};}});
+ await assert.rejects(b.resolve('https://www.facebook.com/alice'),/ID/);assert.deepEqual(methods,['GET']);
+});
+test('typed numeric profile URLs never conflate two query IDs',()=>{
+ assert.equal(A.targetID('https://www.facebook.com/alice',profileDoc([{__typename:'User',id:'789',url:'https://www.facebook.com/profile.php?id=789'}])),null);
+});
+test('profile transport errors distinguish lookup from uncertain mutation and never submit',async()=>{
+ let calls=0;
+ const a=client(async()=>{calls++;throw new TypeError('Failed to fetch');});
+ await assert.rejects(a.block('https://www.facebook.com/alice'),/個人檔案讀取失敗.*尚未送出/);assert.equal(calls,1);
+ const b=client(async()=>({ok:false,status:429}));await assert.rejects(b.block('https://www.facebook.com/456'),/操作頻率.*429/);
+});

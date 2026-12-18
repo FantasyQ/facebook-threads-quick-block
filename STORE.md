@@ -1,11 +1,11 @@
 # Chrome Web Store 首次上架
 
-目前準備的是 0.4.4；本文件不是已上架或已通過審查的證明。
+目前準備的是 0.4.5；本文件不是已上架或已通過審查的證明。
 
 ## 檔案
 
 - 執行 `npm test`、`npm run package`。
-- 上傳 `dist/facebook-threads-quick-block-0.4.4.zip`，不要上傳整個 repo。
+- 上傳 `dist/facebook-threads-quick-block-0.4.5.zip`，不要上傳整個 repo。
 - 商店圖示：`extension/icons/icon-128.png`。圖示為本專案原創幾何圖形，使用 `node scripts/icons.cjs` 可重新產生。
 - 尚須至少一張實際功能截圖（1280×800 或 640×400），請遮蔽個人資料。不要用其他產品畫面或圖示代替實際截圖。
 
